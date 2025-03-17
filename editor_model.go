@@ -13,6 +13,7 @@ var baseStyle = lipgloss.NewStyle().
 type EditorModel struct {
 	document Document
 	table    table.Model
+	ready    bool
 }
 
 func initEditorModal(document Document) *EditorModel {
@@ -46,6 +47,7 @@ func initEditorModal(document Document) *EditorModel {
 		Foreground(lipgloss.Color("229")).
 		Background(lipgloss.Color("57")).
 		Bold(false)
+	t.SetStyles(s)
 
 	return &EditorModel{
 		document: document,
@@ -58,16 +60,39 @@ func (m EditorModel) Init() tea.Cmd {
 }
 
 func (m EditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var (
+		cmd  tea.Cmd
+		cmds []tea.Cmd
+	)
+
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c", "q":
 			return m, tea.Quit
 		}
+	case tea.WindowSizeMsg:
+		if !m.ready {
+			m.table.SetWidth(msg.Width)
+			m.table.SetHeight(msg.Height)
+
+			m.ready = true
+		} else {
+			m.table.SetWidth(msg.Width)
+			m.table.SetHeight(msg.Height)
+		}
 	}
-	return m, nil
+
+	m.table, cmd = m.table.Update(msg)
+	cmds = append(cmds, cmd)
+
+	return m, tea.Batch(cmds...)
 }
 
 func (m EditorModel) View() string {
-	return baseStyle.Render(m.table.View()) + "\n"
+	if !m.ready {
+		return ""
+	}
+
+	return baseStyle.Render(m.table.View())
 }
