@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"seesve/table"
 )
 
 var baseStyle = lipgloss.NewStyle().
@@ -26,14 +26,9 @@ func initEditorModal(document Document) *EditorModel {
 		}
 	}
 
-	rows := make([]table.Row, document.rowCount)
-	for i, row := range document.rows {
-		rows[i] = table.Row(row)
-	}
-
 	t := table.New(
 		table.WithColumns(cols),
-		table.WithRows(rows),
+		table.WithRows(document.rows, cols),
 		table.WithFocused(true),
 	)
 
@@ -61,8 +56,9 @@ func (m EditorModel) Init() tea.Cmd {
 
 func (m EditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var (
-		cmd  tea.Cmd
-		cmds []tea.Cmd
+		cmd         tea.Cmd
+		cmds        []tea.Cmd
+		paddingSize = 2
 	)
 
 	switch msg := msg.(type) {
@@ -73,13 +69,13 @@ func (m EditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.WindowSizeMsg:
 		if !m.ready {
-			m.table.SetWidth(msg.Width)
-			m.table.SetHeight(msg.Height)
+			m.table.SetWidth(msg.Width - paddingSize)
+			m.table.SetHeight(msg.Height - paddingSize)
 
 			m.ready = true
 		} else {
-			m.table.SetWidth(msg.Width)
-			m.table.SetHeight(msg.Height)
+			m.table.SetWidth(msg.Width - paddingSize)
+			m.table.SetHeight(msg.Height - paddingSize)
 		}
 	}
 
