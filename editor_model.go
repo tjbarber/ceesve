@@ -3,7 +3,7 @@ package main
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"seesve/table"
+	"ceesve/table"
 )
 
 var baseStyle = lipgloss.NewStyle().

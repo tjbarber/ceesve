@@ -1,6 +1,9 @@
 package table
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -14,6 +17,11 @@ type Cell struct {
 	Column Column
 }
 
+type Cursor struct {
+	rowIdx  int
+	cellIdx int
+}
+
 // Model defines a state for the table widget.
 type Model struct {
 	KeyMap KeyMap
@@ -22,7 +30,7 @@ type Model struct {
 	cols        []Column
 	rows        []Row
 	focusedCell Cell
-	cursor      int
+	cursor      Cursor
 	focus       bool
 	styles      Styles
 
@@ -51,6 +59,8 @@ type KeyMap struct {
 	HalfPageDown key.Binding
 	GotoTop      key.Binding
 	GotoBottom   key.Binding
+	GotoStart    key.Binding
+	GotoEnd      key.Binding
 }
 
 // ShortHelp implements the KeyMap interface.
@@ -102,6 +112,14 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("end", "G"),
 			key.WithHelp("G/end", "go to end"),
 		),
+		GotoStart: key.NewBinding(
+			key.WithKeys("0"),
+			key.WithHelp("0", "go to beginning of row"),
+		),
+		GotoEnd: key.NewBinding(
+			key.WithKeys("$"),
+			key.WithHelp("$", "go to end of row"),
+		),
 	}
 }
 
@@ -136,7 +154,6 @@ type Option func(*Model)
 // New creates a new model for the table widget.
 func New(opts ...Option) Model {
 	m := Model{
-		cursor:   0,
 		viewport: viewport.New(0, 20), //nolint:mnd
 
 		KeyMap: DefaultKeyMap(),
@@ -148,6 +165,8 @@ func New(opts ...Option) Model {
 		opt(&m)
 	}
 
+	// TODO: Need to think about empty files
+	m.cursor = Cursor{0, 0}
 	m.UpdateViewport()
 
 	return m
@@ -243,6 +262,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.GotoTop()
 		case key.Matches(msg, m.KeyMap.GotoBottom):
 			m.GotoBottom()
+		case key.Matches(msg, m.KeyMap.GotoEnd):
+			fmt.Fprint(os.Stderr, "I'm going to the end!")
+		case key.Matches(msg, m.KeyMap.GotoStart):
+			fmt.Fprint(os.Stderr, "I'm going to the beginning!")
 		}
 	}
 
@@ -287,12 +310,12 @@ func (m *Model) UpdateViewport() {
 	// Render only rows from: m.cursor-m.viewport.Height to: m.cursor+m.viewport.Height
 	// Constant runtime, independent of number of rows in a table.
 	// Limits the number of renderedRows to a maximum of 2*m.viewport.Height
-	if m.cursor >= 0 {
-		m.start = clamp(m.cursor-m.viewport.Height, 0, m.cursor)
+	if m.cursor.rowIdx >= 0 {
+		m.start = clamp(m.cursor.rowIdx-m.viewport.Height, 0, m.cursor.rowIdx)
 	} else {
 		m.start = 0
 	}
-	m.end = clamp(m.cursor+m.viewport.Height, m.cursor, len(m.rows))
+	m.end = clamp(m.cursor.rowIdx+m.viewport.Height, m.cursor.rowIdx, len(m.rows))
 	for i := m.start; i < m.end; i++ {
 		renderedRows = append(renderedRows, m.renderRow(i))
 	}
@@ -305,11 +328,11 @@ func (m *Model) UpdateViewport() {
 // SelectedRow returns the selected row.
 // You can cast it to your own implementation.
 func (m Model) SelectedRow() Row {
-	if m.cursor < 0 || m.cursor >= len(m.rows) {
+	if m.cursor.rowIdx < 0 || m.cursor.rowIdx >= len(m.rows) {
 		return nil
 	}
 
-	return m.rows[m.cursor]
+	return m.rows[m.cursor.rowIdx]
 }
 
 // Rows returns the current rows.
@@ -358,24 +381,24 @@ func (m Model) Width() int {
 
 // Cursor returns the index of the selected row.
 func (m Model) Cursor() int {
-	return m.cursor
+	return m.cursor.rowIdx
 }
 
 // SetCursor sets the cursor position in the table.
 func (m *Model) SetCursor(n int) {
-	m.cursor = clamp(n, 0, len(m.rows)-1)
+	m.cursor.rowIdx = clamp(n, 0, len(m.rows)-1)
 	m.UpdateViewport()
 }
 
 // MoveRowUp moves the selection up by any number of rows.
 // It can not go above the first row.
 func (m *Model) MoveRowUp(n int) {
-	m.cursor = clamp(m.cursor-n, 0, len(m.rows)-1)
+	m.cursor.rowIdx = clamp(m.cursor.rowIdx-n, 0, len(m.rows)-1)
 	switch {
 	case m.start == 0:
-		m.viewport.SetYOffset(clamp(m.viewport.YOffset, 0, m.cursor))
+		m.viewport.SetYOffset(clamp(m.viewport.YOffset, 0, m.cursor.rowIdx))
 	case m.start < m.viewport.Height:
-		m.viewport.YOffset = (clamp(clamp(m.viewport.YOffset+n, 0, m.cursor), 0, m.viewport.Height))
+		m.viewport.YOffset = (clamp(clamp(m.viewport.YOffset+n, 0, m.cursor.rowIdx), 0, m.viewport.Height))
 	case m.viewport.YOffset >= 1:
 		m.viewport.YOffset = clamp(m.viewport.YOffset+n, 1, m.viewport.Height)
 	}
@@ -385,23 +408,23 @@ func (m *Model) MoveRowUp(n int) {
 // MoveRowDown moves the selection down by any number of rows.
 // It can not go below the last row.
 func (m *Model) MoveRowDown(n int) {
-	m.cursor = clamp(m.cursor+n, 0, len(m.rows)-1)
+	m.cursor.rowIdx = clamp(m.cursor.rowIdx+n, 0, len(m.rows)-1)
 	m.UpdateViewport()
 
 	switch {
 	case m.end == len(m.rows) && m.viewport.YOffset > 0:
 		m.viewport.SetYOffset(clamp(m.viewport.YOffset-n, 1, m.viewport.Height))
-	case m.cursor > (m.end-m.start)/2 && m.viewport.YOffset > 0:
-		m.viewport.SetYOffset(clamp(m.viewport.YOffset-n, 1, m.cursor))
+	case m.cursor.rowIdx > (m.end-m.start)/2 && m.viewport.YOffset > 0:
+		m.viewport.SetYOffset(clamp(m.viewport.YOffset-n, 1, m.cursor.rowIdx))
 	case m.viewport.YOffset > 1:
-	case m.cursor > m.viewport.YOffset+m.viewport.Height-1:
+	case m.cursor.rowIdx > m.viewport.YOffset+m.viewport.Height-1:
 		m.viewport.SetYOffset(clamp(m.viewport.YOffset+1, 0, 1))
 	}
 }
 
 // GotoTop moves the selection to the first row.
 func (m *Model) GotoTop() {
-	m.MoveRowUp(m.cursor)
+	m.MoveRowUp(m.cursor.rowIdx)
 }
 
 // GotoBottom moves the selection to the last row.
@@ -451,7 +474,7 @@ func (m *Model) renderRow(r int) string {
 
 	row := lipgloss.JoinHorizontal(lipgloss.Top, s...)
 
-	if r == m.cursor {
+	if r == m.cursor.rowIdx {
 		return m.styles.Selected.Render(row)
 	}
 

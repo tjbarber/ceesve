@@ -21,7 +21,7 @@ func main() {
 	document, err := LoadDocument(filePath)
 
 	if err != nil {
-		fmt.Print("File failed to open with error: %v\n", err)
+		fmt.Printf("File failed to open with error: %v\n", err)
 		os.Exit(1)
 	}
 
