@@ -1,9 +1,6 @@
 package table
 
 import (
-	"fmt"
-	"os"
-
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -51,8 +48,10 @@ type Column struct {
 // KeyMap defines keybindings. It satisfies to the help.KeyMap interface, which
 // is used to render the help menu.
 type KeyMap struct {
-	LineUp       key.Binding
-	LineDown     key.Binding
+	RowUp        key.Binding
+	RowDown      key.Binding
+	ColLeft      key.Binding
+	ColRight     key.Binding
 	PageUp       key.Binding
 	PageDown     key.Binding
 	HalfPageUp   key.Binding
@@ -65,13 +64,13 @@ type KeyMap struct {
 
 // ShortHelp implements the KeyMap interface.
 func (km KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{km.LineUp, km.LineDown}
+	return []key.Binding{km.RowUp, km.RowDown}
 }
 
 // FullHelp implements the KeyMap interface.
 func (km KeyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{km.LineUp, km.LineDown, km.GotoTop, km.GotoBottom},
+		{km.RowUp, km.RowDown, km.GotoTop, km.GotoBottom},
 		{km.PageUp, km.PageDown, km.HalfPageUp, km.HalfPageDown},
 	}
 }
@@ -80,13 +79,23 @@ func (km KeyMap) FullHelp() [][]key.Binding {
 func DefaultKeyMap() KeyMap {
 	const spacebar = " "
 	return KeyMap{
-		LineUp: key.NewBinding(
+		RowUp: key.NewBinding(
 			key.WithKeys("up", "k"),
 			key.WithHelp("↑/k", "up"),
 		),
-		LineDown: key.NewBinding(
+		RowDown: key.NewBinding(
 			key.WithKeys("down", "j"),
 			key.WithHelp("↓/j", "down"),
+		),
+		ColLeft: key.NewBinding(
+			key.WithKeys("left", "h"),
+			// TODO: Use proper ASCII characters here
+			key.WithHelp("h", "left"),
+		),
+		ColRight: key.NewBinding(
+			key.WithKeys("right", "l"),
+			// TODO: Use proper ASCII characters here
+			key.WithHelp("l", "right"),
 		),
 		PageUp: key.NewBinding(
 			key.WithKeys("b", "pgup"),
@@ -246,10 +255,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch {
-		case key.Matches(msg, m.KeyMap.LineUp):
+		case key.Matches(msg, m.KeyMap.RowUp):
 			m.MoveRowUp(1)
-		case key.Matches(msg, m.KeyMap.LineDown):
+		case key.Matches(msg, m.KeyMap.RowDown):
 			m.MoveRowDown(1)
+		case key.Matches(msg, m.KeyMap.ColLeft):
+			m.MoveColLeft(1)
+		case key.Matches(msg, m.KeyMap.ColRight):
+			m.MoveColRight(1)
+		case key.Matches(msg, m.KeyMap.GotoEnd):
+			m.MoveColRight(len(m.cols) - m.cursor.cellIdx)
+		case key.Matches(msg, m.KeyMap.GotoStart):
+			m.MoveColLeft(m.cursor.cellIdx)
 		case key.Matches(msg, m.KeyMap.PageUp):
 			m.MoveRowUp(m.viewport.Height)
 		case key.Matches(msg, m.KeyMap.PageDown):
@@ -262,10 +279,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.GotoTop()
 		case key.Matches(msg, m.KeyMap.GotoBottom):
 			m.GotoBottom()
-		case key.Matches(msg, m.KeyMap.GotoEnd):
-			fmt.Fprint(os.Stderr, "I'm going to the end!")
-		case key.Matches(msg, m.KeyMap.GotoStart):
-			fmt.Fprint(os.Stderr, "I'm going to the beginning!")
 		}
 	}
 
@@ -422,6 +435,16 @@ func (m *Model) MoveRowDown(n int) {
 	}
 }
 
+func (m *Model) MoveColLeft(n int) {
+	m.cursor.cellIdx = clamp(m.cursor.cellIdx-n, 0, len(m.cols)-1)
+	m.UpdateViewport()
+}
+
+func (m *Model) MoveColRight(n int) {
+	m.cursor.cellIdx = clamp(m.cursor.cellIdx+n, 0, len(m.cols)-1)
+	m.UpdateViewport()
+}
+
 // GotoTop moves the selection to the first row.
 func (m *Model) GotoTop() {
 	m.MoveRowUp(m.cursor.rowIdx)
@@ -468,15 +491,21 @@ func (m *Model) renderRow(r int) string {
 			continue
 		}
 		style := lipgloss.NewStyle().Width(m.cols[i].Width).MaxWidth(m.cols[i].Width).Inline(true)
-		renderedCell := m.styles.Cell.Render(style.Render(runewidth.Truncate(cell.Value, m.cols[i].Width, "…")))
+
+		// NOTE: This is where we render the cell styles. This is probably fine for most unselected cells?
+		var renderedCell string
+
+		// This is where we style the highlighted cell
+		if r == m.cursor.rowIdx && i == m.cursor.cellIdx {
+			renderedCell = m.styles.Selected.Render(m.styles.Cell.Render(style.Render(runewidth.Truncate(cell.Value, m.cols[i].Width, "…"))))
+		} else {
+			renderedCell = m.styles.Cell.Render(style.Render(runewidth.Truncate(cell.Value, m.cols[i].Width, "…")))
+		}
+
 		s = append(s, renderedCell)
 	}
 
 	row := lipgloss.JoinHorizontal(lipgloss.Top, s...)
-
-	if r == m.cursor.rowIdx {
-		return m.styles.Selected.Render(row)
-	}
 
 	return row
 }
