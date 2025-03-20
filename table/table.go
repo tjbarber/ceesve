@@ -9,14 +9,24 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
+// Row represents one line in the table.
+type Row []Cell
+
+// Column defines the table structure.
+type Column struct {
+	Title        string
+	Width        int
+	InitialWidth int
+}
+
 type Cell struct {
 	Value  string
-	Column Column
+	Column *Column
 }
 
 type Cursor struct {
-	rowIdx  int
-	cellIdx int
+	rowIdx int
+	colIdx int
 }
 
 // Model defines a state for the table widget.
@@ -24,42 +34,36 @@ type Model struct {
 	KeyMap KeyMap
 	Help   help.Model
 
-	cols        []Column
-	rows        []Row
-	focusedCell Cell
-	cursor      Cursor
-	focus       bool
-	styles      Styles
+	cols                []*Column
+	rows                []Row
+	focusedCell         Cell
+	expandedColumnIndex int
+
+	cursor Cursor
+	focus  bool
+	styles Styles
 
 	viewport viewport.Model
 	start    int
 	end      int
 }
 
-// Row represents one line in the table.
-type Row []Cell
-
-// Column defines the table structure.
-type Column struct {
-	Title string
-	Width int
-}
-
 // KeyMap defines keybindings. It satisfies to the help.KeyMap interface, which
 // is used to render the help menu.
 type KeyMap struct {
-	RowUp        key.Binding
-	RowDown      key.Binding
-	ColLeft      key.Binding
-	ColRight     key.Binding
-	PageUp       key.Binding
-	PageDown     key.Binding
-	HalfPageUp   key.Binding
-	HalfPageDown key.Binding
-	GotoTop      key.Binding
-	GotoBottom   key.Binding
-	GotoStart    key.Binding
-	GotoEnd      key.Binding
+	RowUp                        key.Binding
+	RowDown                      key.Binding
+	ColLeft                      key.Binding
+	ColRight                     key.Binding
+	PageUp                       key.Binding
+	PageDown                     key.Binding
+	HalfPageUp                   key.Binding
+	HalfPageDown                 key.Binding
+	ExpandColumnToFitCellContent key.Binding
+	GotoTop                      key.Binding
+	GotoBottom                   key.Binding
+	GotoStart                    key.Binding
+	GotoEnd                      key.Binding
 }
 
 // ShortHelp implements the KeyMap interface.
@@ -112,6 +116,10 @@ func DefaultKeyMap() KeyMap {
 		HalfPageDown: key.NewBinding(
 			key.WithKeys("d", "ctrl+d"),
 			key.WithHelp("d", "½ page down"),
+		),
+		ExpandColumnToFitCellContent: key.NewBinding(
+			key.WithKeys("e"),
+			key.WithHelp("e", "expand cell"),
 		),
 		GotoTop: key.NewBinding(
 			key.WithKeys("home", "g"),
@@ -182,14 +190,14 @@ func New(opts ...Option) Model {
 }
 
 // WithColumns sets the table columns (headers).
-func WithColumns(cols []Column) Option {
+func WithColumns(cols []*Column) Option {
 	return func(m *Model) {
 		m.cols = cols
 	}
 }
 
 // WithRows sets the table rows (data).
-func WithRows(rows [][]string, cols []Column) Option {
+func WithRows(rows [][]string, cols []*Column) Option {
 	return func(m *Model) {
 		r := []Row{}
 
@@ -264,9 +272,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case key.Matches(msg, m.KeyMap.ColRight):
 			m.MoveColRight(1)
 		case key.Matches(msg, m.KeyMap.GotoEnd):
-			m.MoveColRight(len(m.cols) - m.cursor.cellIdx)
+			m.MoveColRight(len(m.cols) - m.cursor.colIdx)
 		case key.Matches(msg, m.KeyMap.GotoStart):
-			m.MoveColLeft(m.cursor.cellIdx)
+			m.MoveColLeft(m.cursor.colIdx)
 		case key.Matches(msg, m.KeyMap.PageUp):
 			m.MoveRowUp(m.viewport.Height)
 		case key.Matches(msg, m.KeyMap.PageDown):
@@ -275,6 +283,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.MoveRowUp(m.viewport.Height / 2) //nolint:mnd
 		case key.Matches(msg, m.KeyMap.HalfPageDown):
 			m.MoveRowDown(m.viewport.Height / 2) //nolint:mnd
+		case key.Matches(msg, m.KeyMap.ExpandColumnToFitCellContent):
+			m.ExpandColumnToFitCellContent()
 		case key.Matches(msg, m.KeyMap.GotoTop):
 			m.GotoTop()
 		case key.Matches(msg, m.KeyMap.GotoBottom):
@@ -354,7 +364,7 @@ func (m Model) Rows() []Row {
 }
 
 // Columns returns the current columns.
-func (m Model) Columns() []Column {
+func (m Model) Columns() []*Column {
 	return m.cols
 }
 
@@ -364,8 +374,46 @@ func (m *Model) SetRows(r []Row) {
 	m.UpdateViewport()
 }
 
+func CreateColumn(title string, width int) Column {
+	return Column{
+		Title:        title,
+		Width:        width,
+		InitialWidth: width,
+	}
+}
+
+func (m *Model) ResetColumnWidths() {
+	for _, col := range m.cols {
+		col.Width = col.InitialWidth
+	}
+}
+
+func (m *Model) AdjustColumnWidth() {
+	// TODO: This is a horrible implementation and I'm ashamed of myself
+	// What I should do eventually is hold onto the previous cursor position
+	// and the current cursor position and do some logic there
+	if m.expandedColumnIndex == m.cursor.colIdx {
+		m.ExpandColumnToFitCellContent()
+	} else {
+		m.expandedColumnIndex = 0
+		m.ResetColumnWidths()
+	}
+}
+
+func (m *Model) ExpandColumnToFitCellContent() {
+	row := m.rows[m.cursor.rowIdx]
+	cell := row[m.cursor.colIdx]
+	cellValueLen := len(cell.Value)
+
+	if cellValueLen > cell.Column.Width {
+		cell.Column.Width = len(cell.Value)
+		m.expandedColumnIndex = m.cursor.colIdx
+		m.UpdateViewport()
+	}
+}
+
 // SetColumns sets a new columns state.
-func (m *Model) SetColumns(c []Column) {
+func (m *Model) SetColumns(c []*Column) {
 	m.cols = c
 	m.UpdateViewport()
 }
@@ -415,6 +463,8 @@ func (m *Model) MoveRowUp(n int) {
 	case m.viewport.YOffset >= 1:
 		m.viewport.YOffset = clamp(m.viewport.YOffset+n, 1, m.viewport.Height)
 	}
+
+	m.AdjustColumnWidth()
 	m.UpdateViewport()
 }
 
@@ -422,6 +472,8 @@ func (m *Model) MoveRowUp(n int) {
 // It can not go below the last row.
 func (m *Model) MoveRowDown(n int) {
 	m.cursor.rowIdx = clamp(m.cursor.rowIdx+n, 0, len(m.rows)-1)
+
+	m.AdjustColumnWidth()
 	m.UpdateViewport()
 
 	switch {
@@ -436,23 +488,27 @@ func (m *Model) MoveRowDown(n int) {
 }
 
 func (m *Model) MoveColLeft(n int) {
-	m.cursor.cellIdx = clamp(m.cursor.cellIdx-n, 0, len(m.cols)-1)
+	m.cursor.colIdx = clamp(m.cursor.colIdx-n, 0, len(m.cols)-1)
+	m.ResetColumnWidths()
 	m.UpdateViewport()
 }
 
 func (m *Model) MoveColRight(n int) {
-	m.cursor.cellIdx = clamp(m.cursor.cellIdx+n, 0, len(m.cols)-1)
+	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
+	m.ResetColumnWidths()
 	m.UpdateViewport()
 }
 
 // GotoTop moves the selection to the first row.
 func (m *Model) GotoTop() {
 	m.MoveRowUp(m.cursor.rowIdx)
+	m.AdjustColumnWidth()
 }
 
 // GotoBottom moves the selection to the last row.
 func (m *Model) GotoBottom() {
 	m.MoveRowDown(len(m.rows))
+	m.AdjustColumnWidth()
 }
 
 // FromValues create the table rows from a simple string. It uses `\n` by
@@ -496,7 +552,7 @@ func (m *Model) renderRow(r int) string {
 		var renderedCell string
 
 		// This is where we style the highlighted cell
-		if r == m.cursor.rowIdx && i == m.cursor.cellIdx {
+		if r == m.cursor.rowIdx && i == m.cursor.colIdx {
 			renderedCell = m.styles.Selected.Render(m.styles.Cell.Render(style.Render(runewidth.Truncate(cell.Value, m.cols[i].Width, "…"))))
 		} else {
 			renderedCell = m.styles.Cell.Render(style.Render(runewidth.Truncate(cell.Value, m.cols[i].Width, "…")))

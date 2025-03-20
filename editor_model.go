@@ -1,9 +1,9 @@
 package main
 
 import (
+	"ceesve/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"ceesve/table"
 )
 
 var baseStyle = lipgloss.NewStyle().
@@ -17,12 +17,13 @@ type EditorModel struct {
 }
 
 func initEditorModal(document Document) *EditorModel {
-	cols := make([]table.Column, len(document.columns))
+	cols := make([]*table.Column, len(document.columns))
 	for i, col := range document.columns {
 
-		cols[i] = table.Column{
-			Title: col,
-			Width: len(col),
+		cols[i] = &table.Column{
+			Title:        col,
+			Width:        len(col),
+			InitialWidth: len(col),
 		}
 	}
 
