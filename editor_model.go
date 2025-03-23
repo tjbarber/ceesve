@@ -70,12 +70,12 @@ func (m EditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.WindowSizeMsg:
 		if !m.ready {
-			m.table.SetWidth(msg.Width - paddingSize)
+			m.table.SetWidthToFitContent()
 			m.table.SetHeight(msg.Height - paddingSize)
 
 			m.ready = true
 		} else {
-			m.table.SetWidth(msg.Width - paddingSize)
+			m.table.SetWidthToFitContent()
 			m.table.SetHeight(msg.Height - paddingSize)
 		}
 	}

@@ -408,7 +408,7 @@ func (m *Model) ExpandColumnToFitCellContent() {
 	if cellValueLen > cell.Column.Width {
 		cell.Column.Width = len(cell.Value)
 		m.expandedColumnIndex = m.cursor.colIdx
-		m.UpdateViewport()
+		m.SetWidthToFitContent()
 	}
 }
 
@@ -418,9 +418,17 @@ func (m *Model) SetColumns(c []*Column) {
 	m.UpdateViewport()
 }
 
-// SetWidth sets the width of the viewport of the table.
-func (m *Model) SetWidth(w int) {
-	m.viewport.Width = w
+// SetWidthToFitContent sets the width of the viewport of the table
+// to the width of the content, while taking lipgloss padding into account
+func (m *Model) SetWidthToFitContent() {
+	horizontalPadding := 2
+	width := 0
+
+	for _, col := range m.cols {
+		width += col.Width + horizontalPadding
+	}
+
+	m.viewport.Width = width
 	m.UpdateViewport()
 }
 
