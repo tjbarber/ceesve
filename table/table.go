@@ -1,6 +1,9 @@
 package table
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -44,8 +47,10 @@ type Model struct {
 	styles Styles
 
 	viewport viewport.Model
-	start    int
-	end      int
+
+	// ok lets start here, how does this get incremented and what's the point?
+	start int
+	end   int
 }
 
 // KeyMap defines keybindings. It satisfies to the help.KeyMap interface, which
@@ -333,6 +338,8 @@ func (m *Model) UpdateViewport() {
 	// Render only rows from: m.cursor-m.viewport.Height to: m.cursor+m.viewport.Height
 	// Constant runtime, independent of number of rows in a table.
 	// Limits the number of renderedRows to a maximum of 2*m.viewport.Height
+	//
+	// TODO: We should probably implement this for columns as well
 	if m.cursor.rowIdx >= 0 {
 		m.start = clamp(m.cursor.rowIdx-m.viewport.Height, 0, m.cursor.rowIdx)
 	} else {
@@ -497,13 +504,27 @@ func (m *Model) MoveRowDown(n int) {
 
 func (m *Model) MoveColLeft(n int) {
 	m.cursor.colIdx = clamp(m.cursor.colIdx-n, 0, len(m.cols)-1)
+
+	// When we move left:
+	//     If cell is in view, don't move viewport
+	//
+	//     If cell is partially in viewport, we should only move as much as we
+	//     need to put it into view
+	//
+	//     If cell is outside of viewport, move the width of the next cell
+	col := m.cols[m.cursor.colIdx]
+	m.viewport.MoveLeft(col.Width)
+
 	m.ResetColumnWidths()
-	m.UpdateViewport()
 }
 
 func (m *Model) MoveColRight(n int) {
 	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
-	m.ResetColumnWidths()
+
+	m.viewport.SetHorizontalStep(10)
+	fmt.Fprintf(os.Stderr, "viewport width is set to %v\n", m.viewport.Width)
+	m.viewport.MoveRight(10)
+
 	m.UpdateViewport()
 }
 
