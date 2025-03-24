@@ -11,6 +11,8 @@ require (
 	github.com/mattn/go-runewidth v0.0.16
 )
 
+replace github.com/charmbracelet/bubbles => ../bubbles
+
 require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/charmbracelet/x/ansi v0.6.1-0.20250107110353-48b574af22a5 // indirect

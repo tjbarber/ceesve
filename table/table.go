@@ -1,9 +1,6 @@
 package table
 
 import (
-	"fmt"
-	"os"
-
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -522,7 +519,6 @@ func (m *Model) MoveColRight(n int) {
 	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
 
 	m.viewport.SetHorizontalStep(10)
-	fmt.Fprintf(os.Stderr, "viewport width is set to %v\n", m.viewport.Width)
 	m.viewport.MoveRight(10)
 
 	m.UpdateViewport()
