@@ -44,8 +44,11 @@ type Model struct {
 	styles Styles
 
 	viewport viewport.Model
-	start    int
-	end      int
+
+	start int
+	end   int
+
+	contentWidth int
 }
 
 // KeyMap defines keybindings. It satisfies to the help.KeyMap interface, which
@@ -184,6 +187,8 @@ func New(opts ...Option) Model {
 
 	// TODO: Need to think about empty files
 	m.cursor = Cursor{0, 0}
+
+	m.contentWidth = m.widthOfCols()
 	m.UpdateViewport()
 
 	return m
@@ -315,7 +320,7 @@ func (m *Model) Blur() {
 
 // View renders the component.
 func (m Model) View() string {
-	return m.headersView() + "\n" + m.viewport.View()
+	return m.viewport.View()
 }
 
 // HelpView is a helper method for rendering the help menu from the keymap.
@@ -329,10 +334,13 @@ func (m Model) HelpView() string {
 // columns and rows.
 func (m *Model) UpdateViewport() {
 	renderedRows := make([]string, 0, len(m.rows))
+	renderedRows = append(renderedRows, m.headersView())
 
 	// Render only rows from: m.cursor-m.viewport.Height to: m.cursor+m.viewport.Height
 	// Constant runtime, independent of number of rows in a table.
 	// Limits the number of renderedRows to a maximum of 2*m.viewport.Height
+	//
+	// TODO: We should probably implement this for columns as well
 	if m.cursor.rowIdx >= 0 {
 		m.start = clamp(m.cursor.rowIdx-m.viewport.Height, 0, m.cursor.rowIdx)
 	} else {
@@ -408,7 +416,7 @@ func (m *Model) ExpandColumnToFitCellContent() {
 	if cellValueLen > cell.Column.Width {
 		cell.Column.Width = len(cell.Value)
 		m.expandedColumnIndex = m.cursor.colIdx
-		m.SetWidthToFitContent()
+		m.UpdateViewport()
 	}
 }
 
@@ -418,10 +426,15 @@ func (m *Model) SetColumns(c []*Column) {
 	m.UpdateViewport()
 }
 
+func (m *Model) SetWidth(w int) {
+	m.viewport.Width = w
+	m.UpdateViewport()
+}
+
 // SetWidthToFitContent sets the width of the viewport of the table
 // to the width of the content, while taking lipgloss padding into account
 func (m *Model) SetWidthToFitContent() {
-	horizontalPadding := 2
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
 	width := 0
 
 	for _, col := range m.cols {
@@ -497,14 +510,72 @@ func (m *Model) MoveRowDown(n int) {
 
 func (m *Model) MoveColLeft(n int) {
 	m.cursor.colIdx = clamp(m.cursor.colIdx-n, 0, len(m.cols)-1)
+
+	if m.cursor.colIdx < 0 {
+		return
+	}
+
 	m.ResetColumnWidths()
+
+	if distance := m.previousColumnDistanceAway(); distance > 0 {
+		m.viewport.MoveLeft(distance)
+	}
+
 	m.UpdateViewport()
 }
 
 func (m *Model) MoveColRight(n int) {
-	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
+	if m.cursor.colIdx >= len(m.cols)-1 {
+		return
+	}
+
 	m.ResetColumnWidths()
+	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
+
+	if distance := m.nextColumnDistanceAway(); distance > 0 {
+		m.viewport.MoveRight(distance)
+	}
+
 	m.UpdateViewport()
+}
+
+func (m *Model) previousColumnDistanceAway() int {
+	colsToTheRight := m.cols[m.cursor.colIdx:]
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
+	widthOfColsToRight := 0
+
+	for _, col := range colsToTheRight {
+		widthOfColsToRight += col.Width + horizontalPadding
+	}
+
+	remainingRightSpace := m.contentWidth - m.viewport.XOffset
+
+	if widthOfColsToRight > remainingRightSpace {
+		return widthOfColsToRight - remainingRightSpace
+	}
+
+	return 0
+}
+
+func (m *Model) nextColumnDistanceAway() int {
+	// NOTE: I figured out why I'm having issues
+	// This logic doesn't work when the column isn't expanded
+	// Need to beef this up to support that I think
+	colsUpToNow := m.cols[:m.cursor.colIdx+1]
+	widthOfCols := 0
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
+
+	for _, col := range colsUpToNow {
+		widthOfCols += col.Width + horizontalPadding
+	}
+
+	currentViewportX := m.Width() + m.viewport.XOffset
+
+	if currentViewportX < widthOfCols {
+		return widthOfCols - currentViewportX
+	}
+
+	return 0
 }
 
 // GotoTop moves the selection to the first row.
@@ -518,22 +589,6 @@ func (m *Model) GotoBottom() {
 	m.MoveRowDown(len(m.rows))
 	m.AdjustColumnWidth()
 }
-
-// FromValues create the table rows from a simple string. It uses `\n` by
-// default for getting all the rows and the given separator for the fields on
-// each row.
-// func (m *Model) FromValues(value, separator string) {
-// 	rows := []Row{}
-// 	for _, line := range strings.Split(value, "\n") {
-// 		r := Row{}
-// 		for _, field := range strings.Split(line, separator) {
-// 			r = append(r, field)
-// 		}
-// 		rows = append(rows, r)
-// 	}
-//
-// 	m.SetRows(rows)
-// }
 
 func (m Model) headersView() string {
 	s := make([]string, 0, len(m.cols))
@@ -572,6 +627,17 @@ func (m *Model) renderRow(r int) string {
 	row := lipgloss.JoinHorizontal(lipgloss.Top, s...)
 
 	return row
+}
+
+func (m *Model) widthOfCols() int {
+	widthOfCols := 0
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
+
+	for _, col := range m.cols {
+		widthOfCols += col.Width + horizontalPadding
+	}
+
+	return widthOfCols
 }
 
 func max(a, b int) int {
