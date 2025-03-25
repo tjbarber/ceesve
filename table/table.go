@@ -1,9 +1,6 @@
 package table
 
 import (
-	"fmt"
-	"os"
-
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -511,14 +508,6 @@ func (m *Model) MoveRowDown(n int) {
 func (m *Model) MoveColLeft(n int) {
 	m.cursor.colIdx = clamp(m.cursor.colIdx-n, 0, len(m.cols)-1)
 
-	// When we move left:
-	//     If cell is in view, don't move viewport
-	//
-	//     If cell is partially in viewport, we should only move as much as we
-	//     need to put it into view
-	//
-	//     If cell is outside of viewport, move the width of the next cell
-	// col := m.cols[m.cursor.colIdx]
 	m.ResetColumnWidths()
 	m.viewport.MoveLeft(1)
 
@@ -533,59 +522,46 @@ func (m *Model) MoveColRight(n int) {
 	m.ResetColumnWidths()
 	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
 
-	currentCol := m.cols[m.cursor.colIdx]
-	nextCol := m.cols[m.cursor.colIdx+1]
-
-	fmt.Fprintf(os.Stderr, "currentCol: %v\n", currentCol)
-	fmt.Fprintf(os.Stderr, "nextCol: %v\n", nextCol)
-
-	if nextColumnDistanceAway := m.nextColumnDistanceAway(currentCol); nextColumnDistanceAway > 0 {
-		fmt.Fprintf(os.Stderr, "I'm moving %v away\n", nextColumnDistanceAway)
+	if nextColumnDistanceAway := m.nextColumnDistanceAway(); nextColumnDistanceAway > 0 {
 		m.viewport.MoveRight(nextColumnDistanceAway)
 	}
 
 	m.UpdateViewport()
 }
 
-func (m *Model) previousColumnDistanceAway(currentCol *Column) int {
+func (m *Model) previousColumnDistanceAway() int {
 	colsUpToNow := m.cols[:m.cursor.colIdx+1]
-	widthOfCols := 0
 
-	for i, col := range colsUpToNow {
+	widthOfCols := 0
+	for _, col := range colsUpToNow {
 		// 2 for padding purposes
-		widthOfCols += (col.Width + 2)
-		fmt.Fprintf(os.Stderr, "I'm going up to %v\n", i)
+		widthOfCols += col.Width
 	}
 
 	currentViewportX := m.Width() + m.viewport.XOffset
-	fmt.Fprintf(os.Stderr, "current XOffset is %v\n", m.viewport.XOffset)
-	fmt.Fprintf(os.Stderr, "current max viewport X is %v\n", currentViewportX)
-	fmt.Fprintf(os.Stderr, "width of all visible and partial visible cols: %v\n", widthOfCols)
 
 	if currentViewportX < widthOfCols {
-		return widthOfCols - currentViewportX + 4
+		return widthOfCols - currentViewportX
 	}
 
 	return 0
 }
 
-func (m *Model) nextColumnDistanceAway(currentCol *Column) int {
+func (m *Model) nextColumnDistanceAway() int {
+	// NOTE: I figured out why I'm having issues
+	// This logic doesn't work when the column isn't expanded
+	// Need to beef this up to support that I think
 	colsUpToNow := m.cols[:m.cursor.colIdx+1]
 	widthOfCols := 0
 
-	for i, col := range colsUpToNow {
-		// 2 for padding purposes
-		widthOfCols += (col.Width + 2)
-		fmt.Fprintf(os.Stderr, "I'm going up to %v\n", i)
+	for _, col := range colsUpToNow {
+		widthOfCols += col.Width + 2
 	}
 
 	currentViewportX := m.Width() + m.viewport.XOffset
-	fmt.Fprintf(os.Stderr, "current XOffset is %v\n", m.viewport.XOffset)
-	fmt.Fprintf(os.Stderr, "current max viewport X is %v\n", currentViewportX)
-	fmt.Fprintf(os.Stderr, "width of all visible and partial visible cols: %v\n", widthOfCols)
 
 	if currentViewportX < widthOfCols {
-		return widthOfCols - currentViewportX + 4
+		return widthOfCols - currentViewportX
 	}
 
 	return 0
