@@ -506,8 +506,13 @@ func (m *Model) MoveRowDown(n int) {
 }
 
 func (m *Model) MoveColLeft(n int) {
-	m.ResetColumnWidths()
 	m.cursor.colIdx = clamp(m.cursor.colIdx-n, 0, len(m.cols)-1)
+
+	if m.cursor.colIdx < 0 {
+		return
+	}
+
+	m.ResetColumnWidths()
 
 	if distance := m.previousColumnDistanceAway(); distance > 0 {
 		m.viewport.MoveLeft(distance)
@@ -532,17 +537,18 @@ func (m *Model) MoveColRight(n int) {
 }
 
 func (m *Model) previousColumnDistanceAway() int {
-	colsUpToNow := m.cols[:m.cursor.colIdx+1]
+	widthOfCols := m.widthOfCols()
+	colsToTheRight := m.cols[m.cursor.colIdx:]
 
-	widthOfCols := 0
-	for _, col := range colsUpToNow {
-		widthOfCols += col.Width + 2
+	widthOfColsToRight := 0
+	for _, col := range colsToTheRight {
+		widthOfColsToRight += col.Width + 2
 	}
 
-	currentViewportX := m.Width() + m.viewport.XOffset
+	remainingRightSpace := widthOfCols - m.viewport.XOffset
 
-	if currentViewportX < widthOfCols {
-		return widthOfCols - currentViewportX
+	if widthOfColsToRight > remainingRightSpace {
+		return widthOfColsToRight - remainingRightSpace
 	}
 
 	return 0
@@ -579,22 +585,6 @@ func (m *Model) GotoBottom() {
 	m.MoveRowDown(len(m.rows))
 	m.AdjustColumnWidth()
 }
-
-// FromValues create the table rows from a simple string. It uses `\n` by
-// default for getting all the rows and the given separator for the fields on
-// each row.
-// func (m *Model) FromValues(value, separator string) {
-// 	rows := []Row{}
-// 	for _, line := range strings.Split(value, "\n") {
-// 		r := Row{}
-// 		for _, field := range strings.Split(line, separator) {
-// 			r = append(r, field)
-// 		}
-// 		rows = append(rows, r)
-// 	}
-//
-// 	m.SetRows(rows)
-// }
 
 func (m Model) headersView() string {
 	s := make([]string, 0, len(m.cols))
@@ -633,6 +623,16 @@ func (m *Model) renderRow(r int) string {
 	row := lipgloss.JoinHorizontal(lipgloss.Top, s...)
 
 	return row
+}
+
+func (m *Model) widthOfCols() int {
+	widthOfCols := 0
+
+	for _, col := range m.cols {
+		widthOfCols += col.Width
+	}
+
+	return widthOfCols
 }
 
 func max(a, b int) int {
