@@ -506,10 +506,12 @@ func (m *Model) MoveRowDown(n int) {
 }
 
 func (m *Model) MoveColLeft(n int) {
+	m.ResetColumnWidths()
 	m.cursor.colIdx = clamp(m.cursor.colIdx-n, 0, len(m.cols)-1)
 
-	m.ResetColumnWidths()
-	m.viewport.MoveLeft(1)
+	if distance := m.previousColumnDistanceAway(); distance > 0 {
+		m.viewport.MoveLeft(distance)
+	}
 
 	m.UpdateViewport()
 }
@@ -522,8 +524,8 @@ func (m *Model) MoveColRight(n int) {
 	m.ResetColumnWidths()
 	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
 
-	if nextColumnDistanceAway := m.nextColumnDistanceAway(); nextColumnDistanceAway > 0 {
-		m.viewport.MoveRight(nextColumnDistanceAway)
+	if distance := m.nextColumnDistanceAway(); distance > 0 {
+		m.viewport.MoveRight(distance)
 	}
 
 	m.UpdateViewport()
@@ -534,8 +536,7 @@ func (m *Model) previousColumnDistanceAway() int {
 
 	widthOfCols := 0
 	for _, col := range colsUpToNow {
-		// 2 for padding purposes
-		widthOfCols += col.Width
+		widthOfCols += col.Width + 2
 	}
 
 	currentViewportX := m.Width() + m.viewport.XOffset
