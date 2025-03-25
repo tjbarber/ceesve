@@ -45,9 +45,10 @@ type Model struct {
 
 	viewport viewport.Model
 
-	// ok lets start here, how does this get incremented and what's the point?
 	start int
 	end   int
+
+	contentWidth int
 }
 
 // KeyMap defines keybindings. It satisfies to the help.KeyMap interface, which
@@ -186,6 +187,8 @@ func New(opts ...Option) Model {
 
 	// TODO: Need to think about empty files
 	m.cursor = Cursor{0, 0}
+
+	m.contentWidth = m.widthOfCols()
 	m.UpdateViewport()
 
 	return m
@@ -431,7 +434,7 @@ func (m *Model) SetWidth(w int) {
 // SetWidthToFitContent sets the width of the viewport of the table
 // to the width of the content, while taking lipgloss padding into account
 func (m *Model) SetWidthToFitContent() {
-	horizontalPadding := 2
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
 	width := 0
 
 	for _, col := range m.cols {
@@ -537,15 +540,15 @@ func (m *Model) MoveColRight(n int) {
 }
 
 func (m *Model) previousColumnDistanceAway() int {
-	widthOfCols := m.widthOfCols()
 	colsToTheRight := m.cols[m.cursor.colIdx:]
-
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
 	widthOfColsToRight := 0
+
 	for _, col := range colsToTheRight {
-		widthOfColsToRight += col.Width + 2
+		widthOfColsToRight += col.Width + horizontalPadding
 	}
 
-	remainingRightSpace := widthOfCols - m.viewport.XOffset
+	remainingRightSpace := m.contentWidth - m.viewport.XOffset
 
 	if widthOfColsToRight > remainingRightSpace {
 		return widthOfColsToRight - remainingRightSpace
@@ -560,9 +563,10 @@ func (m *Model) nextColumnDistanceAway() int {
 	// Need to beef this up to support that I think
 	colsUpToNow := m.cols[:m.cursor.colIdx+1]
 	widthOfCols := 0
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
 
 	for _, col := range colsUpToNow {
-		widthOfCols += col.Width + 2
+		widthOfCols += col.Width + horizontalPadding
 	}
 
 	currentViewportX := m.Width() + m.viewport.XOffset
@@ -627,9 +631,10 @@ func (m *Model) renderRow(r int) string {
 
 func (m *Model) widthOfCols() int {
 	widthOfCols := 0
+	horizontalPadding := m.styles.Cell.GetHorizontalPadding()
 
 	for _, col := range m.cols {
-		widthOfCols += col.Width
+		widthOfCols += col.Width + horizontalPadding
 	}
 
 	return widthOfCols
