@@ -1,0 +1,18 @@
+# https://taskfile.dev
+
+version: '3'
+
+tasks:
+  default:
+    cmds:
+      - go build
+      - ./ceesve testdata/fixtures/20-columns.csv
+
+  build:
+    cmds:
+      - go build
+
+  run:
+    cmds:
+      - go build
+      - ./ceesve testdata/fixtures/{{.CLI_ARGS}}
