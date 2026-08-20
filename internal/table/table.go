@@ -1,11 +1,13 @@
 package table
 
 import (
-	"github.com/charmbracelet/bubbles/help"
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/viewport"
+
+	tea "charm.land/bubbletea/v2"
+	lipgloss "charm.land/lipgloss/v2"
+
 	"github.com/mattn/go-runewidth"
 )
 
@@ -101,7 +103,7 @@ func (m *Model) SetStyles(s Styles) {
 // New creates a new model for the table widget.
 func New(opts ...Option) Model {
 	m := Model{
-		viewport: viewport.New(0, 20), //nolint:mnd
+		viewport: viewport.New(viewport.WithWidth(0), viewport.WithHeight(20)), //nolint:mnd
 
 		KeyMap: DefaultKeyMap(),
 		Help:   help.New(),
@@ -154,14 +156,14 @@ func WithRows(rows [][]string, cols []*Column) Option {
 // WithHeight sets the height of the table.
 func WithHeight(h int) Option {
 	return func(m *Model) {
-		m.viewport.Height = h - lipgloss.Height(m.headersView())
+		m.viewport.SetHeight(h - lipgloss.Height(m.headersView()))
 	}
 }
 
 // WithWidth sets the width of the table.
 func WithWidth(w int) Option {
 	return func(m *Model) {
-		m.viewport.Width = w
+		m.viewport.SetWidth(w)
 	}
 }
 
@@ -193,7 +195,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, m.KeyMap.RowUp):
 			m.MoveRowUp(1)
@@ -208,13 +210,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case key.Matches(msg, m.KeyMap.GotoStart):
 			m.MoveColLeft(m.cursor.colIdx)
 		case key.Matches(msg, m.KeyMap.PageUp):
-			m.MoveRowUp(m.viewport.Height)
+			m.MoveRowUp(m.viewport.Height())
 		case key.Matches(msg, m.KeyMap.PageDown):
-			m.MoveRowDown(m.viewport.Height)
+			m.MoveRowDown(m.viewport.Height())
 		case key.Matches(msg, m.KeyMap.HalfPageUp):
-			m.MoveRowUp(m.viewport.Height / 2) //nolint:mnd
+			m.MoveRowUp(m.viewport.Height() / 2) //nolint:mnd
 		case key.Matches(msg, m.KeyMap.HalfPageDown):
-			m.MoveRowDown(m.viewport.Height / 2) //nolint:mnd
+			m.MoveRowDown(m.viewport.Height() / 2) //nolint:mnd
 		case key.Matches(msg, m.KeyMap.ToggleExpandColumn):
 			m.ToggleExpandColumn()
 		case key.Matches(msg, m.KeyMap.GotoTop):
@@ -269,11 +271,11 @@ func (m *Model) UpdateViewport() {
 	//
 	// TODO: We should probably implement this for columns as well
 	if m.cursor.rowIdx >= 0 {
-		m.start = clamp(m.cursor.rowIdx-m.viewport.Height, 0, m.cursor.rowIdx)
+		m.start = clamp(m.cursor.rowIdx-m.viewport.Height(), 0, m.cursor.rowIdx)
 	} else {
 		m.start = 0
 	}
-	m.end = clamp(m.cursor.rowIdx+m.viewport.Height, m.cursor.rowIdx, len(m.rows))
+	m.end = clamp(m.cursor.rowIdx+m.viewport.Height(), m.cursor.rowIdx, len(m.rows))
 	for i := m.start; i < m.end; i++ {
 		renderedRows = append(renderedRows, m.renderRow(i))
 	}
@@ -368,7 +370,7 @@ func (m *Model) SetColumns(c []*Column) {
 }
 
 func (m *Model) SetWidth(w int) {
-	m.viewport.Width = w
+	m.viewport.SetWidth(w)
 	m.UpdateViewport()
 }
 
@@ -382,24 +384,24 @@ func (m *Model) SetWidthToFitContent() {
 		width += col.Width + horizontalPadding
 	}
 
-	m.viewport.Width = width
+	m.viewport.SetWidth(width)
 	m.UpdateViewport()
 }
 
 // SetHeight sets the height of the viewport of the table.
 func (m *Model) SetHeight(h int) {
-	m.viewport.Height = h - lipgloss.Height(m.headersView())
+	m.viewport.SetHeight(h - lipgloss.Height(m.headersView()))
 	m.UpdateViewport()
 }
 
 // Height returns the viewport height of the table.
 func (m Model) Height() int {
-	return m.viewport.Height
+	return m.viewport.Height()
 }
 
 // Width returns the viewport width of the table.
 func (m Model) Width() int {
-	return m.viewport.Width
+	return m.viewport.Width()
 }
 
 // Cursor returns the index of the selected row.
@@ -419,11 +421,11 @@ func (m *Model) MoveRowUp(n int) {
 	m.cursor.rowIdx = clamp(m.cursor.rowIdx-n, 0, len(m.rows)-1)
 	switch {
 	case m.start == 0:
-		m.viewport.SetYOffset(clamp(m.viewport.YOffset, 0, m.cursor.rowIdx))
-	case m.start < m.viewport.Height:
-		m.viewport.YOffset = (clamp(clamp(m.viewport.YOffset+n, 0, m.cursor.rowIdx), 0, m.viewport.Height))
-	case m.viewport.YOffset >= 1:
-		m.viewport.YOffset = clamp(m.viewport.YOffset+n, 1, m.viewport.Height)
+		m.viewport.SetYOffset(clamp(m.viewport.YOffset(), 0, m.cursor.rowIdx))
+	case m.start < m.viewport.Height():
+		m.viewport.SetYOffset(clamp(clamp(m.viewport.YOffset()+n, 0, m.cursor.rowIdx), 0, m.viewport.Height()))
+	case m.viewport.YOffset() >= 1:
+		m.viewport.SetYOffset(clamp(m.viewport.YOffset()+n, 1, m.viewport.Height()))
 	}
 
 	m.AdjustColumnWidth()
@@ -439,13 +441,13 @@ func (m *Model) MoveRowDown(n int) {
 	m.UpdateViewport()
 
 	switch {
-	case m.end == len(m.rows) && m.viewport.YOffset > 0:
-		m.viewport.SetYOffset(clamp(m.viewport.YOffset-n, 1, m.viewport.Height))
-	case m.cursor.rowIdx > (m.end-m.start)/2 && m.viewport.YOffset > 0:
-		m.viewport.SetYOffset(clamp(m.viewport.YOffset-n, 1, m.cursor.rowIdx))
-	case m.viewport.YOffset > 1:
-	case m.cursor.rowIdx > m.viewport.YOffset+m.viewport.Height-1:
-		m.viewport.SetYOffset(clamp(m.viewport.YOffset+1, 0, 1))
+	case m.end == len(m.rows) && m.viewport.YOffset() > 0:
+		m.viewport.SetYOffset(clamp(m.viewport.YOffset()-n, 1, m.viewport.Height()))
+	case m.cursor.rowIdx > (m.end-m.start)/2 && m.viewport.YOffset() > 0:
+		m.viewport.SetYOffset(clamp(m.viewport.YOffset()-n, 1, m.cursor.rowIdx))
+	case m.viewport.YOffset() > 1:
+	case m.cursor.rowIdx > m.viewport.YOffset()+m.viewport.Height()-1:
+		m.viewport.SetYOffset(clamp(m.viewport.YOffset()+1, 0, 1))
 	}
 }
 
@@ -459,7 +461,7 @@ func (m *Model) MoveColLeft(n int) {
 	m.ResetColumnWidths()
 
 	if distance := m.previousColumnDistanceAway(); distance > 0 {
-		m.viewport.MoveLeft(distance)
+		m.viewport.ScrollLeft(distance)
 	}
 
 	m.UpdateViewport()
@@ -474,7 +476,7 @@ func (m *Model) MoveColRight(n int) {
 	m.cursor.colIdx = clamp(m.cursor.colIdx+n, 0, len(m.cols)-1)
 
 	if distance := m.nextColumnDistanceAway(); distance > 0 {
-		m.viewport.MoveRight(distance)
+		m.viewport.ScrollRight(distance)
 	}
 
 	m.UpdateViewport()
@@ -489,7 +491,7 @@ func (m *Model) previousColumnDistanceAway() int {
 		widthOfColsToRight += col.Width + horizontalPadding
 	}
 
-	remainingRightSpace := m.contentWidth - m.viewport.XOffset
+	remainingRightSpace := m.contentWidth - m.viewport.XOffset()
 
 	if widthOfColsToRight > remainingRightSpace {
 		return widthOfColsToRight - remainingRightSpace
@@ -510,7 +512,7 @@ func (m *Model) nextColumnDistanceAway() int {
 		widthOfCols += col.Width + horizontalPadding
 	}
 
-	currentViewportX := m.Width() + m.viewport.XOffset
+	currentViewportX := m.Width() + m.viewport.XOffset()
 
 	if currentViewportX < widthOfCols {
 		return widthOfCols - currentViewportX
@@ -579,22 +581,6 @@ func (m *Model) widthOfCols() int {
 	}
 
 	return widthOfCols
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-
-	return b
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-
-	return b
 }
 
 func clamp(v, low, high int) int {

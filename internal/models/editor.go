@@ -1,9 +1,11 @@
-package main
+package models
 
 import (
-	"ceesve/table"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"ceesve/internal/document"
+	"ceesve/internal/table"
+
+	tea "charm.land/bubbletea/v2"
+	lipgloss "charm.land/lipgloss/v2"
 )
 
 var baseStyle = lipgloss.NewStyle().
@@ -11,14 +13,14 @@ var baseStyle = lipgloss.NewStyle().
 	BorderForeground(lipgloss.Color("240"))
 
 type EditorModel struct {
-	document Document
+	document document.Document
 	table    table.Model
 	ready    bool
 }
 
-func initEditorModal(document Document) *EditorModel {
-	cols := make([]*table.Column, len(document.columns))
-	for i, col := range document.columns {
+func InitEditor(d document.Document) *EditorModel {
+	cols := make([]*table.Column, len(d.Columns))
+	for i, col := range d.Columns {
 
 		cols[i] = &table.Column{
 			Title:        col,
@@ -29,7 +31,7 @@ func initEditorModal(document Document) *EditorModel {
 
 	t := table.New(
 		table.WithColumns(cols),
-		table.WithRows(document.rows, cols),
+		table.WithRows(d.Rows, cols),
 		table.WithFocused(true),
 	)
 
@@ -46,7 +48,7 @@ func initEditorModal(document Document) *EditorModel {
 	t.SetStyles(s)
 
 	return &EditorModel{
-		document: document,
+		document: d,
 		table:    t,
 	}
 }
@@ -86,10 +88,13 @@ func (m EditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-func (m EditorModel) View() string {
-	if !m.ready {
-		return ""
+func (m EditorModel) View() tea.View {
+	var v tea.View
+	v.AltScreen = true
+
+	if m.ready {
+		v.SetContent(baseStyle.Render(m.table.View()))
 	}
 
-	return baseStyle.Render(m.table.View())
+	return v
 }

@@ -5,8 +5,8 @@ version: '3'
 tasks:
   default:
     cmds:
-      - go build
-      - ./ceesve testdata/fixtures/20-columns.csv
+      - go build -o ceesve cmd/ceesve/main.go
+      - ./ceesve examples/medium_100x25.csv
 
   build:
     cmds:

@@ -1,4 +1,4 @@
-package main
+package document
 
 import (
 	"encoding/csv"
@@ -6,13 +6,13 @@ import (
 )
 
 type Document struct {
-	columns  []string
-	rows     [][]string
-	rowCount int
-	fileName string
+	Columns  []string
+	Rows     [][]string
+	RowCount int
+	FileName string
 }
 
-func LoadDocument(filePath string) (Document, error) {
+func Load(filePath string) (Document, error) {
 	f, err := os.Open(filePath)
 
 	if err != nil {
@@ -33,10 +33,10 @@ func LoadDocument(filePath string) (Document, error) {
 	// We should also do some checks if the file is empty
 
 	document := Document{
-		columns:  records[0],
-		rows:     records[1:],
-		rowCount: len(records),
-		fileName: filePath,
+		Columns:  records[0],
+		Rows:     records[1:],
+		RowCount: len(records),
+		FileName: filePath,
 	}
 
 	return document, nil
