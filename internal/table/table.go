@@ -85,7 +85,6 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// DefaultStyles returns a set of default style definitions for this table.
 func DefaultStyles() Styles {
 	return Styles{
 		Selected: lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("212")),
@@ -94,7 +93,6 @@ func DefaultStyles() Styles {
 	}
 }
 
-// SetStyles sets the table styles.
 func (m *Model) SetStyles(s Styles) {
 	m.styles = s
 	m.UpdateViewport()
@@ -103,11 +101,10 @@ func (m *Model) SetStyles(s Styles) {
 // New creates a new model for the table widget.
 func New(opts ...Option) Model {
 	m := Model{
-		viewport: viewport.New(viewport.WithWidth(0), viewport.WithHeight(20)), //nolint:mnd
-
-		KeyMap: DefaultKeyMap(),
-		Help:   help.New(),
-		styles: DefaultStyles(),
+		viewport: viewport.New(viewport.WithWidth(0), viewport.WithHeight(20)),
+		KeyMap:   DefaultKeyMap(),
+		Help:     help.New(),
+		styles:   DefaultStyles(),
 	}
 
 	for _, opt := range opts {
@@ -249,7 +246,7 @@ func (m *Model) Blur() {
 
 // View renders the component.
 func (m Model) View() string {
-	return m.headersView() + "\n" + m.viewport.View()
+	return m.viewport.View()
 }
 
 // HelpView is a helper method for rendering the help menu from the keymap.
@@ -263,18 +260,17 @@ func (m Model) HelpView() string {
 // columns and rows.
 func (m *Model) UpdateViewport() {
 	renderedRows := make([]string, 0, len(m.rows))
-	// renderedRows = append(renderedRows, m.headersView())
 
-	// Render only rows from: m.cursor-m.viewport.Height to: m.cursor+m.viewport.Height
-	// Constant runtime, independent of number of rows in a table.
-	// Limits the number of renderedRows to a maximum of 2*m.viewport.Height
-	//
-	// TODO: We should probably implement this for columns as well
+	if m.cursor.rowIdx < m.viewport.Height() {
+		renderedRows = append(renderedRows, m.headersView())
+	}
+
 	if m.cursor.rowIdx >= 0 {
 		m.start = clamp(m.cursor.rowIdx-m.viewport.Height(), 0, m.cursor.rowIdx)
 	} else {
 		m.start = 0
 	}
+
 	m.end = clamp(m.cursor.rowIdx+m.viewport.Height(), m.cursor.rowIdx, len(m.rows))
 	for i := m.start; i < m.end; i++ {
 		renderedRows = append(renderedRows, m.renderRow(i))
@@ -409,14 +405,11 @@ func (m Model) Cursor() int {
 	return m.cursor.rowIdx
 }
 
-// SetCursor sets the cursor position in the table.
 func (m *Model) SetCursor(n int) {
 	m.cursor.rowIdx = clamp(n, 0, len(m.rows)-1)
 	m.UpdateViewport()
 }
 
-// MoveRowUp moves the selection up by any number of rows.
-// It can not go above the first row.
 func (m *Model) MoveRowUp(n int) {
 	m.cursor.rowIdx = clamp(m.cursor.rowIdx-n, 0, len(m.rows)-1)
 	switch {
@@ -432,8 +425,6 @@ func (m *Model) MoveRowUp(n int) {
 	m.UpdateViewport()
 }
 
-// MoveRowDown moves the selection down by any number of rows.
-// It can not go below the last row.
 func (m *Model) MoveRowDown(n int) {
 	m.cursor.rowIdx = clamp(m.cursor.rowIdx+n, 0, len(m.rows)-1)
 
@@ -521,13 +512,11 @@ func (m *Model) nextColumnDistanceAway() int {
 	return 0
 }
 
-// GotoTop moves the selection to the first row.
 func (m *Model) GotoTop() {
 	m.MoveRowUp(m.cursor.rowIdx)
 	m.AdjustColumnWidth()
 }
 
-// GotoBottom moves the selection to the last row.
 func (m *Model) GotoBottom() {
 	m.MoveRowDown(len(m.rows))
 	m.AdjustColumnWidth()

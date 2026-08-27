@@ -6,7 +6,7 @@ tasks:
   default:
     cmds:
       - go build -o ceesve cmd/ceesve/main.go
-      - ./ceesve examples/medium_100x25.csv
+      - ./ceesve examples/mock_customer_data.csv
 
   build:
     cmds:
@@ -15,4 +15,4 @@ tasks:
   run:
     cmds:
       - go build
-      - ./ceesve testdata/fixtures/{{.CLI_ARGS}}
+      - ./ceesve examples/{{.CLI_ARGS}}
