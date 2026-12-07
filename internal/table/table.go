@@ -37,13 +37,11 @@ func DefaultKeyMap() KeyMap {
 			key.WithHelp("↓/j", "down"),
 		),
 		ColLeft: key.NewBinding(
-			key.WithKeys("left", "h"),
-			// TODO: Use proper ASCII characters here
+			key.WithKeys("left", "h", "b"),
 			key.WithHelp("h", "left"),
 		),
 		ColRight: key.NewBinding(
-			key.WithKeys("right", "l"),
-			// TODO: Use proper ASCII characters here
+			key.WithKeys("right", "l", "w"),
 			key.WithHelp("l", "right"),
 		),
 		PageUp: key.NewBinding(
